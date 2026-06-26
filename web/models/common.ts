@@ -225,3 +225,56 @@ export type StructuredOutputRulesResponse = {
   output: string
   error?: string
 }
+
+// ---- 平台管理 (超管可见) ----
+
+export type PlatformWorkspaceOwner = {
+  id: string
+  name: string | null
+  email: string
+  role: 'owner' | 'admin' | 'editor' | 'normal' | 'dataset_operator'
+}
+
+export type PlatformWorkspaceRow = {
+  id: string
+  name: string
+  plan: string
+  status: string
+  created_at: number | null
+  owner: PlatformWorkspaceOwner | null
+  member_count: number
+  app_count: number
+  api_call_count: number
+}
+
+export type PlatformWorkspaceListResponse = {
+  items: PlatformWorkspaceRow[]
+  total: number
+  page: number
+  limit: number
+  has_more: boolean
+}
+
+export type MemberLoginRow = {
+  id: string
+  name: string | null
+  email: string
+  avatar_url?: string | null
+  role: 'owner' | 'admin' | 'editor' | 'normal' | 'dataset_operator'
+  status: 'pending' | 'active' | 'banned' | 'closed'
+  joined_at: number | null
+  last_login_at: number | null
+  last_login_ip: string | null
+  logins_in_window: number
+}
+
+export type MemberLoginsResponse = {
+  tenant: {
+    id: string
+    name: string
+    plan: string
+    status: string
+    created_at: number | null
+  } | null
+  accounts: MemberLoginRow[]
+}

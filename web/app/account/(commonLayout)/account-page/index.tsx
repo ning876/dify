@@ -19,7 +19,15 @@ import { useProviderContext } from '@/context/provider-context'
 import { userProfileQueryOptions } from '@/features/account-profile/client'
 import { systemFeaturesQueryOptions } from '@/features/system-features/client'
 import { consoleQuery } from '@/service/client'
-import { updateUserProfile } from '@/service/common'
+import {
+  cancelWorkspaceRequest,
+  fetchMyWorkspaceRequests,
+  resubmitWorkspaceRequest,
+  submitWorkspaceRequest,
+  updateUserProfile,
+  type WorkspaceJoinRequest,
+  type WorkspaceJoinRequestRole,
+} from '@/service/common'
 import DeleteAccount from '../delete-account'
 
 import AvatarWithEdit from './AvatarWithEdit'
@@ -63,6 +71,88 @@ export default function AccountPage() {
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [showUpdateEmail, setShowUpdateEmail] = useState(false)
+  const [resubmitTarget, setResubmitTarget] = useState<WorkspaceJoinRequest | null>(null)
+  const [resubmitRole, setResubmitRole] = useState<WorkspaceJoinRequestRole>('editor')
+  const [resubmitNote, setResubmitNote] = useState('')
+  const [resubmitting, setResubmitting] = useState(false)
+  const [cancellingId, setCancellingId] = useState<string | null>(null)
+
+  // LDAP 模式下才展示 workspace 申请历史
+  const { data: myJoinRequestsResp } = useQuery({
+    queryKey: ['account', 'my-workspace-requests'],
+    queryFn: () => fetchMyWorkspaceRequests(),
+    enabled: !!systemFeatures.ldap_enabled,
+  })
+  const myJoinRequests = myJoinRequestsResp?.requests ?? []
+  const refreshJoinRequests = () => queryClient.invalidateQueries({ queryKey: ['account', 'my-workspace-requests'] })
+
+  const openResubmit = (req: WorkspaceJoinRequest) => {
+    setResubmitTarget(req)
+    setResubmitRole(req.requested_role)
+    setResubmitNote('')
+  }
+  const closeResubmit = () => {
+    setResubmitTarget(null)
+    setResubmitNote('')
+    setResubmitRole('editor')
+  }
+  const handleResubmit = async () => {
+    if (!resubmitTarget) return
+    setResubmitting(true)
+    try {
+      await resubmitWorkspaceRequest(resubmitTarget.id, { role: resubmitRole, note: resubmitNote || undefined })
+      toast.success('已重新提交')
+      closeResubmit()
+      refreshJoinRequests()
+    }
+    catch (e) {
+      toast.error((e as Error).message)
+    }
+    finally {
+      setResubmitting(false)
+    }
+  }
+  const handleApply = async (tenantId: string) => {
+    try {
+      await submitWorkspaceRequest({ tenant_id: tenantId, role: 'normal', note: undefined })
+      toast.success('已提交申请')
+      refreshJoinRequests()
+    }
+    catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+  const handleCancelRequest = async (requestId: string) => {
+    setCancellingId(requestId)
+    try {
+      await cancelWorkspaceRequest(requestId)
+      toast.success('已撤回')
+      refreshJoinRequests()
+    }
+    catch (e) {
+      toast.error((e as Error).message)
+    }
+    finally {
+      setCancellingId(null)
+    }
+  }
+
+  const REQUEST_STATUS_BADGE: Record<string, string> = {
+    pending: 'bg-state-warning-bg text-state-warning-solid',
+    approved: 'bg-state-success-bg text-state-success-solid',
+    rejected: 'bg-state-destructive-bg text-state-destructive-solid',
+    cancelled: 'bg-components-badge-bg text-text-tertiary',
+  }
+  const REQUEST_STATUS_LABEL: Record<string, string> = {
+    pending: '待审批',
+    approved: '已通过',
+    rejected: '已拒绝',
+    cancelled: '已撤回',
+  }
+  const REQUEST_ROLE_LABEL: Record<WorkspaceJoinRequestRole, string> = {
+    normal: '查看者',
+    editor: '编辑者',
+  }
 
   if (!userProfile)
     return null
@@ -210,6 +300,51 @@ export default function AccountPage() {
         )
       }
       <div className="mb-6 border border-divider-subtle" />
+      {systemFeatures.ldap_enabled && (
+        <div className="mb-8">
+          <div className={titleClassName}>我的工作台申请</div>
+          <div className={descriptionClassName}>查看您向各工作台发起的加入申请, 状态变化后会自动刷新.</div>
+          {myJoinRequests.length === 0
+            ? <div className="mt-2 body-sm-regular text-text-tertiary">暂无申请记录. 切换到没有工作台状态时会跳到申请页.</div>
+            : (
+                <ul className="mt-3 divide-y divide-divider-subtle rounded-lg border border-divider-subtle">
+                  {myJoinRequests.map(r => (
+                    <li key={r.id} className="flex items-center justify-between px-4 py-3 text-sm">
+                      <div>
+                        <div className="font-medium text-text-primary">{r.tenant_name || r.tenant_id}</div>
+                        <div className="mt-1 flex items-center gap-2 text-xs text-text-tertiary">
+                          <span className={`inline-flex items-center rounded-md px-2 py-0.5 ${REQUEST_STATUS_BADGE[r.status] || ''}`}>
+                            {REQUEST_STATUS_LABEL[r.status] || r.status}
+                          </span>
+                          <span>· {REQUEST_ROLE_LABEL[r.requested_role] || r.requested_role}</span>
+                          {r.reviewed_at && <span>· {r.reviewed_at.slice(0, 10)}</span>}
+                        </div>
+                        {r.note && <div className="mt-1 body-xs-regular text-text-tertiary">申请理由: {r.note}</div>}
+                        {r.reject_reason && <div className="mt-1 body-xs-regular text-state-destructive-solid">拒绝原因: {r.reject_reason}</div>}
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        {r.status === 'pending' && (
+                          <Button
+                            variant="warning"
+                            size="small"
+                            loading={cancellingId === r.id}
+                            onClick={() => handleCancelRequest(r.id)}
+                          >
+                            撤回
+                          </Button>
+                        )}
+                        {r.status === 'rejected' && (
+                          <Button variant="primary" size="small" onClick={() => openResubmit(r)}>
+                            重新申请
+                          </Button>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+        </div>
+      )}
       <div className="mb-8">
         <div className={titleClassName}>{t('account.langGeniusAccount', { ns: 'common' })}</div>
         <div className={descriptionClassName}>{t('account.langGeniusAccountTip', { ns: 'common' })}</div>
@@ -341,6 +476,41 @@ export default function AccountPage() {
             />
           )
         : null}
+      <Dialog open={!!resubmitTarget} onOpenChange={open => !open && closeResubmit()}>
+        <DialogContent className="w-105 p-6">
+          <div className="mb-4 title-2xl-semi-bold text-text-primary">重新申请加入 「{resubmitTarget?.tenant_name || resubmitTarget?.tenant_id}」</div>
+          <div className={titleClassName}>角色</div>
+          <div className="mt-2 flex gap-2">
+            {(['normal', 'editor'] as WorkspaceJoinRequestRole[]).map(r => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => setResubmitRole(r)}
+                className={`flex-1 rounded-md border px-3 py-2 text-sm ${resubmitRole === r ? 'border-components-button-primary-bg bg-components-button-primary-bg text-text-primary-on-primary' : 'border-divider-subtle text-text-secondary'}`}
+              >
+                {REQUEST_ROLE_LABEL[r]}
+              </button>
+            ))}
+          </div>
+          <div className="mt-4 system-sm-semibold text-text-secondary">申请理由 (可选)</div>
+          <Input
+            className="mt-2"
+            value={resubmitNote}
+            onChange={e => setResubmitNote(e.target.value)}
+            placeholder="补一句说明"
+          />
+          <div className="mt-6 flex justify-end">
+            <Button className="mr-2" onClick={closeResubmit}>取消</Button>
+            <Button
+              variant="primary"
+              loading={resubmitting}
+              onClick={handleResubmit}
+            >
+              提交
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </>
   )
 }

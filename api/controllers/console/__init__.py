@@ -133,6 +133,7 @@ from .workspace import (
     account,
     agent_providers,
     endpoint,
+    join_requests,
     load_balancing_config,
     members,
     model_providers,
@@ -143,6 +144,9 @@ from .workspace import (
     trigger_providers,
     workspace,
 )
+
+# Import admin controllers
+from .admin import workspace_admin
 
 api.add_namespace(console_ns)
 
@@ -189,6 +193,7 @@ __all__ = [
     "human_input_form",
     "init_validate",
     "installed_app",
+    "join_requests",
     "load_balancing_config",
     "login",
     "mcp_server",

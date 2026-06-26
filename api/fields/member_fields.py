@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 
 from flask_restx import fields
-from pydantic import computed_field, field_validator
+from pydantic import computed_field, field_validator, model_validator
+from pydantic import ValidationInfo
 
 from fields.base import ResponseModel
 from libs.helper import build_avatar_url, to_timestamp
@@ -41,11 +43,21 @@ class Account(_AccountAvatar):
     last_login_at: int | None = None
     last_login_ip: str | None = None
     created_at: int | None = None
+    is_platform_admin: bool = False
 
     @field_validator("last_login_at", "created_at", mode="before")
     @classmethod
     def _normalize_timestamp(cls, value: datetime | int | None) -> int | None:
         return to_timestamp(value)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _inject_platform_admin(cls, data: Any, info: ValidationInfo) -> Any:
+        # `is_platform_admin` 不存于 DB, 由调用方 (`_serialize_account`) 通过 context 注入.
+        if isinstance(data, dict) and "is_platform_admin" not in data:
+            flag = (info.context or {}).get("_is_platform_admin", False) if info else False
+            data = {**data, "is_platform_admin": flag}
+        return data
 
 
 class AccountWithRole(_AccountAvatar):

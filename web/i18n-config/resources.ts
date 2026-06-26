@@ -19,6 +19,7 @@ import type layout from '../i18n/en-US/layout.json'
 import type login from '../i18n/en-US/login.json'
 import type oauth from '../i18n/en-US/oauth.json'
 import type pipeline from '../i18n/en-US/pipeline.json'
+import type platformAdmin from '../i18n/en-US/platform-admin.json'
 import type pluginTags from '../i18n/en-US/plugin-tags.json'
 import type pluginTrigger from '../i18n/en-US/plugin-trigger.json'
 import type plugin from '../i18n/en-US/plugin.json'
@@ -53,6 +54,7 @@ export type Resources = {
   login: typeof login
   oauth: typeof oauth
   pipeline: typeof pipeline
+  platformAdmin: typeof platformAdmin
   plugin: typeof plugin
   pluginTags: typeof pluginTags
   pluginTrigger: typeof pluginTrigger
@@ -87,6 +89,7 @@ export const namespaces = [
   'login',
   'oauth',
   'pipeline',
+  'platformAdmin',
   'plugin',
   'pluginTags',
   'pluginTrigger',

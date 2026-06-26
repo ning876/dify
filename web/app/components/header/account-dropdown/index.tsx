@@ -118,7 +118,7 @@ export default function AppSelector() {
 
   const { t } = useTranslation()
   const docLink = useDocLink()
-  const { userProfile, langGeniusVersionInfo, isCurrentWorkspaceOwner } = useAppContext()
+  const { userProfile, langGeniusVersionInfo, isCurrentWorkspaceOwner, isPlatformAdmin } = useAppContext()
   const { isEducationAccount } = useProviderContext()
   const { setShowAccountSettingModal } = useModalContext()
   const clearEducationReverifyPrevExpireAt = useSetLocalStorage<number>(EDUCATION_REVERIFY_PREV_EXPIRE_AT_KEY)
@@ -179,6 +179,14 @@ export default function AppSelector() {
               label={t('userProfile.settings', { ns: 'common' })}
               onClick={() => setShowAccountSettingModal({ payload: ACCOUNT_SETTING_TAB.MEMBERS })}
             />
+            {isPlatformAdmin && (
+              <AccountMenuRouteItem
+                href="/platform-admin/workspaces"
+                iconClassName="i-ri-government-line"
+                label={t('platformAdmin.title', { ns: 'platformAdmin' })}
+                trailing={<ExternalLinkIndicator />}
+              />
+            )}
           </DropdownMenuGroup>
           <DropdownMenuSeparator className="my-0! bg-divider-subtle" />
           {!systemFeatures.branding.enabled && (

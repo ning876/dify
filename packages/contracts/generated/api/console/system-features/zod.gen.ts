@@ -100,6 +100,8 @@ export const zSystemFeatureModel = z.object({
   is_allow_create_workspace: z.boolean().default(false),
   is_allow_register: z.boolean().default(false),
   is_email_setup: z.boolean().default(false),
+  ldap_domain: z.string().default(''),
+  ldap_enabled: z.boolean().default(false),
   license: zLicenseModel,
   max_plugin_package_size: z.int().default(15728640),
   plugin_installation_permission: zPluginInstallationPermissionModel,

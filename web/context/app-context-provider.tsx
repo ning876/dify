@@ -5,6 +5,7 @@ import type { PostWorkspacesCurrentResponse } from '@dify/contracts/api/console/
 import type { FC, ReactNode } from 'react'
 import type { ICurrentWorkspace, LangGeniusVersionResponse } from '@/models/common'
 import { useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
+import { useRouter, usePathname } from '@/next/navigation'
 import { useCallback, useEffect, useMemo } from 'react'
 import { setUserId, setUserProperties } from '@/app/components/base/amplitude'
 import { flushRegistrationSuccess } from '@/app/components/base/amplitude/registration-tracking'
@@ -66,6 +67,8 @@ const normalizeCurrentWorkspace = (workspace?: PostWorkspacesCurrentResponse): I
 
 export const AppContextProvider: FC<AppContextProviderProps> = ({ children }) => {
   const queryClient = useQueryClient()
+  const router = useRouter()
+  const pathname = usePathname()
   const { data: systemFeatures } = useSuspenseQuery(systemFeaturesQueryOptions())
   const { data: userProfileResp } = useSuspenseQuery(userProfileQueryOptions())
   const { data: currentWorkspaceResp, isPending: isLoadingCurrentWorkspace, isFetching: isValidatingCurrentWorkspace } = useQuery(consoleQuery.workspaces.current.post.queryOptions())
@@ -73,6 +76,17 @@ export const AppContextProvider: FC<AppContextProviderProps> = ({ children }) =>
     userProfileResp?.meta.currentVersion,
     !systemFeatures.branding.enabled,
   )
+
+  // LDAP 模式: 已登录但还没 workspace -> 跳到 /apply-workspace 落地页.
+  // 避免 AppContext 拿不到 current tenant 时整页崩. /apply-workspace 自身不挂 AppContextProvider, 所以不会循环.
+  useEffect(() => {
+    if (!systemFeatures.ldap_enabled) return
+    if (pathname === '/apply-workspace') return
+    const resp = currentWorkspaceResp as (PostWorkspacesCurrentResponse & { needs_workspace?: boolean }) | undefined
+    if (resp?.needs_workspace) {
+      router.replace('/apply-workspace')
+    }
+  }, [systemFeatures.ldap_enabled, currentWorkspaceResp, pathname, router])
 
   const userProfile = useMemo<GetAccountProfileResponse>(() => userProfileResp?.profile || userProfilePlaceholder, [userProfileResp?.profile])
   const currentWorkspace = useMemo<ICurrentWorkspace>(() => normalizeCurrentWorkspace(currentWorkspaceResp), [currentWorkspaceResp])
@@ -95,6 +109,7 @@ export const AppContextProvider: FC<AppContextProviderProps> = ({ children }) =>
   const isCurrentWorkspaceOwner = useMemo(() => currentWorkspace.role === 'owner', [currentWorkspace.role])
   const isCurrentWorkspaceEditor = useMemo(() => ['owner', 'admin', 'editor'].includes(currentWorkspace.role), [currentWorkspace.role])
   const isCurrentWorkspaceDatasetOperator = useMemo(() => currentWorkspace.role === 'dataset_operator', [currentWorkspace.role])
+  const isPlatformAdmin = useMemo(() => Boolean(userProfile?.is_platform_admin), [userProfile?.is_platform_admin])
 
   const mutateUserProfile = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: userProfileQueryOptions().queryKey })
@@ -180,6 +195,7 @@ export const AppContextProvider: FC<AppContextProviderProps> = ({ children }) =>
       isCurrentWorkspaceOwner,
       isCurrentWorkspaceEditor,
       isCurrentWorkspaceDatasetOperator,
+      isPlatformAdmin,
       mutateCurrentWorkspace,
       isLoadingCurrentWorkspace,
       isValidatingCurrentWorkspace,

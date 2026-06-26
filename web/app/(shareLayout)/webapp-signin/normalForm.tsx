@@ -142,7 +142,11 @@ const NormalForm = () => {
                 )}
                 {systemFeatures.enable_email_password_login && authType === 'password' && (
                   <>
-                    <MailAndPasswordAuth isEmailSetup={systemFeatures.is_email_setup} />
+                    <MailAndPasswordAuth
+                      isEmailSetup={systemFeatures.is_email_setup}
+                      ldapEnabled={systemFeatures.ldap_enabled}
+                      ldapDomain={systemFeatures.ldap_domain}
+                    />
                     {systemFeatures.enable_email_code_login && (
                       <div className="cursor-pointer py-1 text-center" onClick={() => { updateAuthType('code') }}>
                         <span className="system-xs-medium text-components-button-secondary-accent-text">{t('useVerificationCode', { ns: 'login' })}</span>

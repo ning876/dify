@@ -180,6 +180,9 @@ class SystemFeatureModel(FeatureResponseModel):
     enable_creators_platform: bool = False
     enable_trial_app: bool = False
     enable_explore_banner: bool = False
+    # 公司内 AD / LDAP 模式: 关闭本地注册和邮箱密码改密流程, 全部走 LDAP.
+    ldap_enabled: bool = False
+    ldap_domain: str = ""
 
 
 class FeatureService:
@@ -271,7 +274,10 @@ class FeatureService:
     @classmethod
     def _fulfill_system_params_from_env(cls, system_features: SystemFeatureModel):
         system_features.enable_email_code_login = dify_config.ENABLE_EMAIL_CODE_LOGIN
-        system_features.enable_email_password_login = dify_config.ENABLE_EMAIL_PASSWORD_LOGIN
+        # LDAP 模式强制关闭邮箱密码登录, 前端不会渲染密码框
+        system_features.enable_email_password_login = (
+            dify_config.ENABLE_EMAIL_PASSWORD_LOGIN and not dify_config.LDAP_ENABLED
+        )
         system_features.enable_social_oauth_login = dify_config.ENABLE_SOCIAL_OAUTH_LOGIN
         system_features.enable_collaboration_mode = dify_config.ENABLE_COLLABORATION_MODE
         system_features.is_allow_register = dify_config.ALLOW_REGISTER
@@ -279,6 +285,8 @@ class FeatureService:
         system_features.is_email_setup = dify_config.MAIL_TYPE is not None and dify_config.MAIL_TYPE != ""
         system_features.enable_trial_app = dify_config.ENABLE_TRIAL_APP
         system_features.enable_explore_banner = dify_config.ENABLE_EXPLORE_BANNER
+        system_features.ldap_enabled = dify_config.LDAP_ENABLED
+        system_features.ldap_domain = dify_config.LDAP_DOMAIN or ""
 
     @classmethod
     def _fulfill_trial_models_from_env(cls) -> list[str]:

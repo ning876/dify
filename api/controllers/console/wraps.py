@@ -271,6 +271,10 @@ def enterprise_license_required[**P, R](view: Callable[P, R]) -> Callable[P, R]:
 def email_password_login_enabled[**P, R](view: Callable[P, R]) -> Callable[P, R]:
     @wraps(view)
     def decorated(*args: P.args, **kwargs: P.kwargs):
+        # LDAP 模式下完全关闭原生邮箱密码登录
+        from configs import dify_config
+        if getattr(dify_config, "LDAP_ENABLED", False):
+            abort(403)
         features = FeatureService.get_system_features()
         if features.enable_email_password_login:
             return view(*args, **kwargs)
@@ -284,6 +288,10 @@ def email_password_login_enabled[**P, R](view: Callable[P, R]) -> Callable[P, R]
 def email_register_enabled[**P, R](view: Callable[P, R]) -> Callable[P, R]:
     @wraps(view)
     def decorated(*args: P.args, **kwargs: P.kwargs):
+        # LDAP 模式下禁止邮箱注册
+        from configs import dify_config
+        if getattr(dify_config, "LDAP_ENABLED", False):
+            abort(403)
         features = FeatureService.get_system_features()
         if features.is_allow_register:
             return view(*args, **kwargs)

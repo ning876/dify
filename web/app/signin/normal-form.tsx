@@ -74,9 +74,32 @@ function NormalForm() {
     if (!isLoggedIn)
       return
 
+    // LDAP 模式: 登录成功但还没有 workspace, 跳到申请页
+    // (此判断在后端 login 接口返回 needs_workspace=true 时触发,
+    //  我们通过 userProfile 二次 fetch 时的状态间接判断:
+    //  /account/profile 200 OK 但 /workspaces/current 返回 needs_workspace.)
+    if (systemFeatures.ldap_enabled) {
+      // 用一个轻量探测: 尝试 fetch current tenant, 失败/空则跳申请页
+      void fetch('/console/api/workspaces/current', { method: 'POST', credentials: 'include' })
+        .then(r => r.json())
+        .then((data) => {
+          if (data?.needs_workspace) {
+            router.replace('/apply-workspace')
+            return
+          }
+          const redirectUrl = resolvePostLoginRedirect(searchParams)
+          router.replace(redirectUrl || '/')
+        })
+        .catch(() => {
+          const redirectUrl = resolvePostLoginRedirect(searchParams)
+          router.replace(redirectUrl || '/')
+        })
+      return
+    }
+
     const redirectUrl = resolvePostLoginRedirect(searchParams)
     router.replace(redirectUrl || '/')
-  }, [isLoggedIn, router, searchParams])
+  }, [isLoggedIn, router, searchParams, systemFeatures.ldap_enabled])
 
   useEffect(() => {
     if (message)
@@ -205,7 +228,12 @@ function NormalForm() {
                 )}
                 {hasEmailPasswordLogin && authType === 'password' && (
                   <>
-                    <MailAndPasswordAuth isInvite={isInviteLink} isEmailSetup={systemFeatures.is_email_setup} />
+                    <MailAndPasswordAuth
+                      isInvite={isInviteLink}
+                      isEmailSetup={systemFeatures.is_email_setup}
+                      ldapEnabled={systemFeatures.ldap_enabled}
+                      ldapDomain={systemFeatures.ldap_domain}
+                    />
                     {hasEmailCodeLogin && (
                       <div className="cursor-pointer py-1 text-center" onClick={() => { setSelectedAuthType('code') }}>
                         <span className="system-xs-medium text-components-button-secondary-accent-text">{t('useVerificationCode', { ns: 'login' })}</span>

@@ -50,6 +50,8 @@ export const defaultSystemFeatures = {
   enable_creators_platform: false,
   enable_trial_app: false,
   enable_explore_banner: false,
+  ldap_enabled: false,
+  ldap_domain: '',
 } satisfies GetSystemFeaturesResponse
 
 export const cloudSystemFeatures = {

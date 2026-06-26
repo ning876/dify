@@ -250,6 +250,15 @@ def init_app(app: DifyApp) -> Celery:
 
     if dify_config.ENTERPRISE_ENABLED and dify_config.ENTERPRISE_TELEMETRY_ENABLED:
         imports.append("tasks.enterprise_telemetry_task")
+
+    # LDAP 周期任务: 仅当 LDAP 开启 + 配置了超管 UPN 时才挂, 每 30 分钟跑一次
+    if dify_config.LDAP_ENABLED and dify_config.LDAP_SUPER_ADMIN_UPNS:
+        imports.append("tasks.ldap_workspace_sync_task")
+        beat_schedule["ldap_super_admin_sync"] = {
+            "task": "ldap.sync.super_admin",
+            "schedule": timedelta(minutes=30),
+        }
+
     celery_app.conf.update(beat_schedule=beat_schedule, imports=imports)
 
     return celery_app

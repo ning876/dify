@@ -35,6 +35,8 @@ from libs.passport import PassportService
 from libs.password import compare_password, hash_password, valid_password
 from libs.rsa import generate_key_pair
 from libs.token import generate_csrf_token
+from libs import ldap_auth as _ldap
+from libs.ldap_auth import LdapInvalidCredentials, LdapServerUnavailable, LdapError as LdapBaseError
 from models.account import (
     Account,
     AccountIntegrate,
@@ -45,7 +47,7 @@ from models.account import (
     TenantPluginAutoUpgradeStrategy,
     TenantStatus,
 )
-from models.model import DifySetup
+from models.model import DifySetup, OperationLog
 from services.billing_service import BillingService
 from services.entities.auth_entities import (
     ChangeEmailNewEmailToken,
@@ -259,11 +261,13 @@ class AccountService:
                 .limit(1)
             )
             if not available_ta:
-                return None
-
-            account.set_tenant_id(available_ta.tenant_id)
-            available_ta.current = True
-            db.session.commit()
+                # LDAP 申请-审批模式: 0 tenants 不再 return None (否则用户登录成功后 401 出不去).
+                # 路由层 /workspaces/current, /account/profile 等会判断 current_tenant 是否为空.
+                logger.info("Account %s has 0 tenant joins; proceeding without current tenant.", account.id)
+            else:
+                account.set_tenant_id(available_ta.tenant_id)
+                available_ta.current = True
+                db.session.commit()
 
         AccountService._refresh_account_last_active(account)
         # NOTE: make sure account is accessible outside of a db session
@@ -288,7 +292,36 @@ class AccountService:
 
     @staticmethod
     def authenticate(email: str, password: str, invite_token: str | None = None) -> Account:
-        """authenticate account with email and password"""
+        """authenticate account with email and password.
+
+        Dispatcher:
+        - 白名单账号 (LDAP_BYPASS_LOCAL_EMAILS) 走原生 Dify 密码
+        - LDAP_ENABLED=True 时走 LDAP bind
+        - 否则走原生 Dify 密码
+        """
+        # 白名单优先 (IT 维护的本地超管)
+        if _ldap.is_bypass_local(email):
+            return AccountService._local_authenticate(email, password, invite_token)
+
+        # LDAP 路径
+        if dify_config.LDAP_ENABLED:
+            try:
+                return AccountService._ldap_authenticate(email, password)
+            except LdapInvalidCredentials as e:
+                raise AccountPasswordError("Invalid email or password.") from e
+            except LdapServerUnavailable as e:
+                logger.exception("LDAP server unavailable")
+                raise AccountLoginError("LDAP server unavailable.") from e
+            except LdapBaseError as e:
+                logger.exception("LDAP error")
+                raise AccountLoginError(str(e) or "LDAP error.") from e
+
+        # 关闭 LDAP 时回退到本地
+        return AccountService._local_authenticate(email, password, invite_token)
+
+    @staticmethod
+    def _local_authenticate(email: str, password: str, invite_token: str | None) -> Account:
+        """原生 Dify 密码登录 (原 authenticate 方法体)."""
 
         account = db.session.scalar(select(Account).where(Account.email == email).limit(1))
         if not account:
@@ -316,6 +349,116 @@ class AccountService:
         db.session.commit()
 
         return account
+
+    @staticmethod
+    def _ldap_authenticate(email: str, password: str) -> Account:
+        """LDAP 登录: bind -> 查属性 -> lazy create account -> 记录绑定 -> 超管加分身.
+
+        注意: 本函数**不再**自动建 workspace / 挂 join / 切 current_tenant.
+        走 Request-to-Join 流程: 普通用户登录成功后, 由前端判断 needs_workspace 跳 /apply-workspace;
+        超管例外, 仍走"自动进所有 workspace"以便管理.
+
+        password 参数在本函数内只传给 LDAP bind, bind 完即丢, 不写数据库.
+        """
+        info = _ldap.authenticate(email, password)   # bind + 查属性, 失败抛 LdapInvalidCredentials
+        cfg = dify_config
+
+        # 1) 找账号
+        account = db.session.scalar(
+            select(Account).where(Account.email == info.email).limit(1)
+        )
+
+        # 2) 不存在就 lazy create
+        if account is None:
+            if not cfg.LDAP_AUTO_CREATE_USER:
+                raise AccountLoginError("Account not provisioned.")
+            account = Account(
+                email=info.email,
+                name=info.name,
+                password=None,        # 关键: 不存密码
+                password_salt=None,
+                status=AccountStatus.ACTIVE,
+                initialized_at=naive_utc_now(),
+            )
+            db.session.add(account)
+            db.session.commit()
+            logger.info("LDAP: lazy-created account %s (%s)", info.email, info.upn)
+
+        # 3) 记录 LDAP 绑定 (AccountIntegrate 已存在)
+        try:
+            existing = db.session.scalar(
+                select(AccountIntegrate).where(
+                    AccountIntegrate.provider == "ldap",
+                    AccountIntegrate.open_id == info.upn,
+                )
+            )
+            if existing is None:
+                db.session.add(AccountIntegrate(
+                    account_id=account.id,
+                    provider="ldap",
+                    open_id=info.upn,
+                    encrypted_token="",   # 不存 token
+                ))
+                db.session.commit()
+        except Exception:
+            logger.exception("LDAP: failed to upsert AccountIntegrate, ignoring")
+
+        # 4) 超管特例: 仍走"自动进所有 workspace"
+        if _ldap.is_super_admin(info.upn):
+            AccountService._ensure_super_admin_in_all_workspaces(account)
+
+        # 5) 状态 PENDING -> ACTIVE
+        if account.status == AccountStatus.PENDING:
+            account.status = AccountStatus.ACTIVE
+            account.initialized_at = naive_utc_now()
+        db.session.commit()
+
+        return account
+
+    @staticmethod
+    def _ensure_super_admin_in_all_workspaces(account: Account) -> None:
+        """把超管账号加进所有现存 workspace. 默认 role=LDAP_SUPER_ADMIN_ROLE (OWNER).
+
+        若 workspace 已有 OWNER (Dify 的"单一 OWNER"约束), 自动降级为 LDAP_SUPER_ADMIN_FALLBACK_ROLE
+        (默认 ADMIN), 不 raise. 同时把被降级的 join 设为 current, 保证超管登录后能进系统.
+        """
+        cfg = dify_config
+        fallback_role = getattr(cfg, "LDAP_SUPER_ADMIN_FALLBACK_ROLE", "admin")
+        all_tenants = db.session.scalars(
+            select(Tenant).where(Tenant.status == TenantStatus.NORMAL)
+        ).all()
+        own_joined_tenant_ids: set[str] = set()
+        for tenant in all_tenants:
+            joined = db.session.scalar(
+                select(TenantAccountJoin).where(
+                    TenantAccountJoin.tenant_id == tenant.id,
+                    TenantAccountJoin.account_id == account.id,
+                )
+            )
+            if joined is None:
+                # 已经有别人当 OWNER 时, create_tenant_member 会 raise. 这时降级为 fallback.
+                try:
+                    TenantService.create_tenant_member(tenant, account, role=cfg.LDAP_SUPER_ADMIN_ROLE)
+                except Exception:
+                    logger.warning(
+                        "LDAP: tenant %s already has owner, fall back super admin %s to %s",
+                        tenant.id, account.email, fallback_role,
+                    )
+                    TenantService.create_tenant_member(tenant, account, role=fallback_role)
+            else:
+                if joined.role != cfg.LDAP_SUPER_ADMIN_ROLE and joined.role != fallback_role:
+                    joined.role = fallback_role
+            # 收集超管自己的 join, 稍后切 current=True 到"最早加入"那一个
+            own_joined_tenant_ids.add(tenant.id)
+        if own_joined_tenant_ids:
+            first_tenant_id = sorted(own_joined_tenant_ids)[0]
+            # 把所有该 account 的 join 都置 current=False, 除了 first
+            for j in db.session.scalars(
+                select(TenantAccountJoin).where(TenantAccountJoin.account_id == account.id)
+            ).all():
+                j.current = (j.tenant_id == first_tenant_id)
+        db.session.commit()
+        logger.info("LDAP: super admin %s synced into %d workspaces", account.email, len(all_tenants))
 
     @staticmethod
     def update_account_password(account, password, new_password):
@@ -533,10 +676,25 @@ class AccountService:
 
     @staticmethod
     def update_login_info(account: Account, *, ip_address: str):
-        """Update last login time and ip"""
+        """Update last login time and ip, and append a row to OperationLog for audit.
+
+        OperationLog 写入条件: account 必须有 current_tenant (该表 tenant_id NOT NULL).
+        0 tenants 的 LDAP 用户跳过 — 他们反正什么 workspace 也进不去, 不影响审计.
+        """
         account.last_login_at = naive_utc_now()
         account.last_login_ip = ip_address
         db.session.add(account)
+        tenant = getattr(account, "_current_tenant", None)
+        if tenant is not None:
+            db.session.add(
+                OperationLog(
+                    tenant_id=tenant.id,
+                    account_id=account.id,
+                    action="login",
+                    content={"ip": ip_address},
+                    created_ip=ip_address,
+                )
+            )
         db.session.commit()
 
     @staticmethod
@@ -965,6 +1123,9 @@ class AccountService:
     @staticmethod
     @redis_fallback(default_return=None)
     def add_login_error_rate_limit(email: str):
+        # LDAP 模式下, 凭据校验由 AD 自己负责, Dify 不再加额外限流 (避免双重锁账号).
+        if dify_config.LDAP_ENABLED and not _ldap.is_bypass_local(email):
+            return
         key = f"login_error_rate_limit:{email}"
         count = redis_client.get(key)
         if count is None:
@@ -975,6 +1136,9 @@ class AccountService:
     @staticmethod
     @redis_fallback(default_return=False)
     def is_login_error_rate_limit(email: str) -> bool:
+        # LDAP 模式下不做 Dify 端限流.
+        if dify_config.LDAP_ENABLED and not _ldap.is_bypass_local(email):
+            return False
         key = f"login_error_rate_limit:{email}"
         count = redis_client.get(key)
         if count is None:
@@ -988,6 +1152,9 @@ class AccountService:
     @staticmethod
     @redis_fallback(default_return=None)
     def reset_login_error_rate_limit(email: str):
+        # LDAP 模式下, 限流 key 始终不存在, 跳过 Redis 调用.
+        if dify_config.LDAP_ENABLED and not _ldap.is_bypass_local(email):
+            return
         key = f"login_error_rate_limit:{email}"
         redis_client.delete(key)
 

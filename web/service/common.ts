@@ -31,13 +31,15 @@ import type {
   ProviderAzureToken,
   SetupStatusResponse,
   UserProfileOriginResponse,
+  type MemberLoginsResponse,
+  type PlatformWorkspaceListResponse,
 } from '@/models/common'
 import type { RETRIEVE_METHOD } from '@/types/app'
 import { del, get, patch, post, put } from './base'
 
 type LoginSuccess = {
   result: 'success'
-  data?: { access_token?: string }
+  data?: { access_token?: string, needs_workspace?: boolean }
 }
 type LoginFail = {
   result: 'fail'
@@ -368,6 +370,71 @@ export const resetEmail = (body: { new_email: string, token: string }): Promise<
 
 export const checkEmailExisted = (body: { email: string }): Promise<CommonResponse> =>
   post<CommonResponse>('/account/change-email/check-email-unique', { body }, { silent: true })
+
+// -------- LDAP 申请-审批工作流 --------
+
+export type WorkspaceJoinRequestStatus = 'pending' | 'approved' | 'rejected' | 'cancelled'
+export type WorkspaceJoinRequestRole = 'normal' | 'editor'
+
+export type DiscoverableWorkspaceItem = {
+  id: string
+  name: string
+  created_at: string | null
+  status: 'member' | 'pending' | 'approved' | 'rejected' | 'cancelled' | 'none'
+  request_id: string | null
+  requested_role: WorkspaceJoinRequestRole | null
+  reject_reason: string | null
+}
+
+export type WorkspaceJoinRequest = {
+  id: string
+  account_id: string
+  tenant_id: string
+  tenant_name?: string
+  account_email?: string
+  account_name?: string
+  requested_role: WorkspaceJoinRequestRole
+  status: WorkspaceJoinRequestStatus
+  note: string | null
+  reject_reason: string | null
+  reviewed_by: string | null
+  reviewed_at: string | null
+  created_at: string | null
+}
+
+export const fetchDiscoverableWorkspaces = (): Promise<{ workspaces: DiscoverableWorkspaceItem[] }> =>
+  get<{ workspaces: DiscoverableWorkspaceItem[] }>('/workspaces/discoverable')
+
+export const fetchMyWorkspaceRequests = (params?: { status?: WorkspaceJoinRequestStatus }): Promise<{ requests: WorkspaceJoinRequest[] }> =>
+  get<{ requests: WorkspaceJoinRequest[] }>('/account/workspace-requests', { params })
+
+export const submitWorkspaceRequest = (body: { tenant_id: string, role: WorkspaceJoinRequestRole, note?: string }): Promise<{ request: WorkspaceJoinRequest }> =>
+  post<{ request: WorkspaceJoinRequest }>('/account/workspace-requests', { body })
+
+export const cancelWorkspaceRequest = (requestId: string): Promise<CommonResponse> =>
+  del<CommonResponse>(`/account/workspace-requests/${requestId}`)
+
+export const resubmitWorkspaceRequest = (requestId: string, body: { role: WorkspaceJoinRequestRole, note?: string }): Promise<{ request: WorkspaceJoinRequest }> =>
+  post<{ request: WorkspaceJoinRequest }>(`/account/workspace-requests/${requestId}/resubmit`, { body })
+
+export const fetchWorkspaceJoinRequests = (params?: { status?: WorkspaceJoinRequestStatus }): Promise<{ requests: WorkspaceJoinRequest[] }> =>
+  get<{ requests: WorkspaceJoinRequest[] }>('/workspaces/current/join-requests', { params })
+
+export const approveWorkspaceRequest = (requestId: string): Promise<CommonResponse> =>
+  post<CommonResponse>(`/workspaces/current/join-requests/${requestId}/approve`, {})
+
+export const rejectWorkspaceRequest = (requestId: string, body: { reason: string }): Promise<CommonResponse> =>
+  post<CommonResponse>(`/workspaces/current/join-requests/${requestId}/reject`, { body })
+
+// End of LDAP 申请-审批工作流
+
+// ---- 平台管理 (超管可见) ----
+
+export const fetchPlatformWorkspaces = (params?: { page?: number, limit?: number, keyword?: string, days?: number }): Promise<PlatformWorkspaceListResponse> =>
+  get<PlatformWorkspaceListResponse>('/admin/workspaces', { params })
+
+export const fetchWorkspaceMemberLogins = (tenantId: string, params?: { days?: number }): Promise<MemberLoginsResponse> =>
+  get<MemberLoginsResponse>(`/admin/workspaces/${tenantId}/member-logins`, { params })
 
 export const getAvatar = async ({ avatar }: { avatar: string }): Promise<{ avatar_url: string }> => {
   const { consoleClient } = await import('./client')

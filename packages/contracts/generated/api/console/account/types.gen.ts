@@ -144,6 +144,7 @@ export type AccountWritable = {
   interface_language?: string | null
   interface_theme?: string | null
   is_password_set: boolean
+  is_platform_admin?: boolean
   last_login_at?: number | null
   last_login_ip?: string | null
   name: string

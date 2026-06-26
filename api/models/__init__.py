@@ -128,6 +128,10 @@ from .trigger import (
     WorkflowSchedulePlan,
 )
 from .web import PinnedConversation, SavedMessage
+from .workspace_join_request import (
+    WorkspaceJoinRequest,
+    WorkspaceJoinRequestStatus,
+)
 from .workflow import (
     ConversationVariable,
     Workflow,
@@ -279,5 +283,7 @@ __all__ = [
     "WorkflowToolProvider",
     "WorkflowTriggerStatus",
     "WorkflowType",
+    "WorkspaceJoinRequest",
+    "WorkspaceJoinRequestStatus",
     "resolve_workflow_kind",
 ]

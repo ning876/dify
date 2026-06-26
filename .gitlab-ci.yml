@@ -1,0 +1,85 @@
+# =====================================================================
+# Dify SIT 流水线
+#
+# dev 分支 push → build:api + build:web (sit runner 上 build + push Harbor)
+#                → deploy:sit (ssh 到 10.5.66.31 跑 deploy.sh)
+#
+# 不配 lint / test (Dify 自带的 .gitlab-ci.yml 已有, 我们不接管 PR 流程).
+# 触发分支: dev
+# =====================================================================
+
+stages:
+  - build
+  - deploy
+
+variables:
+  IMAGE_BASE: "harbor.evebattery.com/amtg/dify"
+  # Dify 自带 Dockerfile 内部要走 git 拿 commit sha, 关掉 GPG 防止卡死
+  GIT_DEPTH: "1"
+
+# -----------------------------------------------------------------
+# Build: API 镜像
+# -----------------------------------------------------------------
+build:api:
+  stage: build
+  tags:
+    - sit
+  script:
+    - docker build
+        -f api/Dockerfile
+        --build-arg COMMIT_SHA=${CI_COMMIT_SHORT_SHA}
+        -t ${IMAGE_BASE}/api:${CI_COMMIT_SHORT_SHA}
+        -t ${IMAGE_BASE}/api:dev
+        .
+    - docker push ${IMAGE_BASE}/api:${CI_COMMIT_SHORT_SHA}
+    - docker push ${IMAGE_BASE}/api:dev
+  retry: 1
+  only:
+    - dev
+
+# -----------------------------------------------------------------
+# Build: Web 镜像
+# -----------------------------------------------------------------
+build:web:
+  stage: build
+  tags:
+    - sit
+  script:
+    - docker build
+        -f web/Dockerfile
+        --build-arg COMMIT_SHA=${CI_COMMIT_SHORT_SHA}
+        -t ${IMAGE_BASE}/web:${CI_COMMIT_SHORT_SHA}
+        -t ${IMAGE_BASE}/web:dev
+        .
+    - docker push ${IMAGE_BASE}/web:${CI_COMMIT_SHORT_SHA}
+    - docker push ${IMAGE_BASE}/web:dev
+  retry: 1
+  only:
+    - dev
+
+# -----------------------------------------------------------------
+# Deploy: SIT
+# ssh 到 10.5.66.31 (hello 用户) 跑 deploy.sh
+# 期望 GitLab group 变量已配: SIT_SSH_USER / SIT_SSH_HOST / SIT_SSH_PASSWORD
+#   (沿用 ai-lab-model 组变量命名)
+# -----------------------------------------------------------------
+deploy:sit:
+  stage: deploy
+  tags:
+    - sit
+  needs:
+    - build:api
+    - build:web
+  script:
+    - echo "[deploy] ssh to ${SIT_SSH_USER}@${SIT_SSH_HOST}"
+    - export IMAGE_TAG=${CI_COMMIT_SHORT_SHA}
+    - |
+      sshpass -p "${SIT_SSH_PASSWORD}" ssh -o StrictHostKeyChecking=no \
+        ${SIT_SSH_USER}@${SIT_SSH_HOST} \
+        "IMAGE_TAG=${IMAGE_TAG} bash /opt/dify/deploy.sh"
+  environment:
+    name: sit
+    url: http://10.5.66.31
+  when: on_success
+  only:
+    - dev

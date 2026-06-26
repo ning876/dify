@@ -57,6 +57,22 @@ from services.feature_service import FeatureService
 logger = logging.getLogger(__name__)
 
 
+def _is_ldap_user(account: Account) -> bool:
+    """判断账号是否经 LDAP 登录进来 (看 AccountIntegrate)."""
+    from sqlalchemy import select
+
+    from extensions.ext_database import db
+    from models.account import AccountIntegrate
+
+    integ = db.session.scalar(
+        select(AccountIntegrate).where(
+            AccountIntegrate.account_id == account.id,
+            AccountIntegrate.provider == "ldap",
+        )
+    )
+    return integ is not None
+
+
 class LoginPayload(LoginPayloadBase):
     remember_me: bool = Field(default=False, description="Remember me flag")
     invite_token: str | None = Field(default=None, description="Invitation token")
@@ -150,11 +166,24 @@ class LoginApi(Resource):
 
             if system_features.is_allow_create_workspace and not system_features.license.workspaces.is_available():
                 raise WorkspacesLimitExceeded()
-            else:
-                return {
-                    "result": "fail",
-                    "data": "workspace not found, please contact system admin to invite you to join in a workspace",
-                }
+
+            # LDAP 模式: 0 tenants 不算"登录失败", 走 Request-to-Join 流程
+            if dify_config.LDAP_ENABLED and _is_ldap_user(account):
+                token_pair = AccountService.login(account=account, ip_address=extract_remote_ip(request))
+                AccountService.reset_login_error_rate_limit(normalized_email)
+                response = make_response({
+                    "result": "success",
+                    "data": {"access_token": token_pair.access_token, "needs_workspace": True},
+                })
+                set_access_token_to_cookie(request, response, token_pair.access_token)
+                set_refresh_token_to_cookie(request, response, token_pair.refresh_token)
+                set_csrf_token_to_cookie(request, response, token_pair.csrf_token)
+                return response
+
+            return {
+                "result": "fail",
+                "data": "workspace not found, please contact system admin to invite you to join in a workspace",
+            }
 
         token_pair = AccountService.login(account=account, ip_address=extract_remote_ip(request))
         AccountService.reset_login_error_rate_limit(normalized_email)

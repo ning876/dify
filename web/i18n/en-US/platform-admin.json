@@ -1,0 +1,32 @@
+{
+  "title": "Platform admin",
+  "workspaces": "Workspaces",
+  "search": "Search by name",
+  "days": "Window",
+  "daysOption": {
+    "1": "1 day",
+    "7": "7 days",
+    "30": "30 days"
+  },
+  "back": "Back to workspaces",
+  "loading": "Loading...",
+  "empty": "No workspaces.",
+  "emptyMembers": "No members.",
+  "pageOf": "Page {page} of {total}",
+  "previous": "Previous",
+  "next": "Next",
+  "columns": {
+    "name": "Workspace",
+    "owner": "Owner",
+    "members": "Members",
+    "apps": "Apps",
+    "apiCalls": "API calls",
+    "createdAt": "Created",
+    "email": "Email",
+    "role": "Role",
+    "lastLogin": "Last login",
+    "lastLoginIp": "Last login IP",
+    "loginsInWindow": "Logins",
+    "joinedAt": "Joined"
+  }
+}

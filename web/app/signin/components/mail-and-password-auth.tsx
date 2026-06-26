@@ -19,6 +19,8 @@ import { resolvePostLoginRedirect } from '../utils/post-login-redirect'
 type MailAndPasswordAuthProps = {
   isInvite: boolean
   isEmailSetup: boolean
+  ldapEnabled?: boolean
+  ldapDomain?: string
 }
 
 type LoginRequestBody = {
@@ -36,7 +38,7 @@ function hasErrorCode(error: unknown, code: string) {
     && error.code === code
 }
 
-export default function MailAndPasswordAuth({ isInvite, isEmailSetup }: MailAndPasswordAuthProps) {
+export default function MailAndPasswordAuth({ isInvite, isEmailSetup, ldapEnabled, ldapDomain }: MailAndPasswordAuthProps) {
   const { t } = useTranslation()
   const locale = useLocale()
   const router = useRouter()
@@ -54,7 +56,7 @@ export default function MailAndPasswordAuth({ isInvite, isEmailSetup }: MailAndP
       toast.error(t('error.emailEmpty', { ns: 'login' }))
       return
     }
-    if (!emailRegex.test(email)) {
+    if (!ldapEnabled && !emailRegex.test(email)) {
       toast.error(t('error.emailInValid', { ns: 'login' }))
       return
     }
@@ -81,6 +83,11 @@ export default function MailAndPasswordAuth({ isInvite, isEmailSetup }: MailAndP
         if (res?.data?.access_token) {
           // Track login success event
           setWebAppAccessToken(res.data.access_token)
+        }
+        // LDAP 模式: 登录成功但还没 workspace, 跳到 /apply-workspace
+        if (res?.data?.needs_workspace) {
+          router.replace('/apply-workspace')
+          return
         }
         trackEvent('user_login_success', {
           method: 'email_password',
@@ -118,16 +125,20 @@ export default function MailAndPasswordAuth({ isInvite, isEmailSetup }: MailAndP
     >
       <FieldRoot name="email" disabled={isInvite} className="mb-3">
         <FieldLabel className="my-2 py-0 system-md-semibold text-text-secondary">
-          {t('email', { ns: 'login' })}
+          {ldapEnabled ? t('account', { ns: 'login' }) : t('email', { ns: 'login' })}
         </FieldLabel>
         <FieldControl
           value={email}
           onValueChange={setEmail}
           disabled={isInvite}
-          type="email"
-          autoComplete="email"
+          type={ldapEnabled ? 'text' : 'email'}
+          autoComplete={ldapEnabled ? 'username' : 'email'}
           spellCheck={false}
-          placeholder={t('emailPlaceholder', { ns: 'login' }) || ''}
+          placeholder={
+            ldapEnabled
+              ? (ldapDomain ? `zhang.san@${ldapDomain.split('.')[0]}` : t('emailPlaceholder', { ns: 'login' }))
+              : (t('emailPlaceholder', { ns: 'login' }) || '')
+          }
         />
       </FieldRoot>
 

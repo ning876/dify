@@ -35,3 +35,41 @@ class InvalidAccountDeletionCodeError(BaseHTTPException):
     error_code = "invalid_account_deletion_code"
     description = "Invalid account deletion code."
     code = 400
+
+
+# -------- LDAP 申请-审批工作流错误 --------
+
+class WorkspaceJoinRequestNotFoundError(BaseHTTPException):
+    error_code = "workspace_join_request_not_found"
+    description = "Workspace join request not found."
+    code = 404
+
+
+class WorkspaceJoinRequestDuplicatePendingError(BaseHTTPException):
+    error_code = "workspace_join_request_duplicate_pending"
+    description = "You already have a pending request for this workspace."
+    code = 409
+
+
+class WorkspaceJoinRequestAlreadyMemberError(BaseHTTPException):
+    error_code = "workspace_join_request_already_member"
+    description = "You are already a member of this workspace."
+    code = 409
+
+
+class WorkspaceJoinRequestInvalidRoleError(BaseHTTPException):
+    error_code = "workspace_join_request_invalid_role"
+    description = "Invalid role. Must be one of: normal, editor."
+    code = 400
+
+
+class WorkspaceJoinRequestPermissionDeniedError(BaseHTTPException):
+    error_code = "workspace_join_request_permission_denied"
+    description = "You are not allowed to review this request."
+    code = 403
+
+
+class WorkspaceJoinRequestInvalidStatusTransitionError(BaseHTTPException):
+    error_code = "workspace_join_request_invalid_status_transition"
+    description = "The request is in a state that does not allow this action."
+    code = 409

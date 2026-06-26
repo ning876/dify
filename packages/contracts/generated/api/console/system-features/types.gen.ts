@@ -18,6 +18,8 @@ export type SystemFeatureModel = {
   is_allow_create_workspace: boolean
   is_allow_register: boolean
   is_email_setup: boolean
+  ldap_domain: string
+  ldap_enabled: boolean
   license: LicenseModel
   max_plugin_package_size: number
   plugin_installation_permission: PluginInstallationPermissionModel

@@ -1,6 +1,8 @@
 {
   "acceptPP": "I have read and accept the privacy policy",
   "accountAlreadyInited": "Account already initialized",
+  "account": "Account",
+  "ldapHint": "Use your corporate AD account (e.g. zhang.san@EVE.Local)",
   "activated": "Sign in now",
   "activatedTipEnd": "team",
   "activatedTipStart": "You have joined the",
@@ -115,5 +117,39 @@
   "welcome": "👋 Welcome! Please log in to get started.",
   "withGitHub": "Continue with GitHub",
   "withGoogle": "Continue with Google",
-  "withSSO": "Continue with SSO"
+  "withSSO": "Continue with SSO",
+  "ldapHint": "Use your corporate AD account (e.g. zhang.san@EVE.Local)",
+  "applyWorkspace": {
+    "title": "Apply to a workspace",
+    "subtitle": "Your account is active, but you are not yet a member of any workspace. Pick one below and wait for an admin to approve.",
+    "empty": "No workspaces available. Please contact the platform admin to create one.",
+    "status": {
+      "member": "Member",
+      "pending": "Pending",
+      "approved": "Approved",
+      "rejected": "Rejected",
+      "cancelled": "Cancelled",
+      "none": "Not applied"
+    },
+    "action": {
+      "apply": "Apply",
+      "reapply": "Re-apply",
+      "cancel": "Cancel request",
+      "enter": "Enter"
+    },
+    "form": {
+      "role": "Role",
+      "roleNormal": "Viewer (read-only)",
+      "roleEditor": "Editor (can build apps)",
+      "note": "Note (optional)",
+      "notePlaceholder": "e.g. I am a new member of the Infra team and want to build an internal knowledge base.",
+      "submit": "Submit",
+      "cancel": "Cancel"
+    },
+    "rejected": "Rejection reason: {reason}"
+  },
+  "myRequests": {
+    "title": "My application history",
+    "empty": "No applications yet."
+  }
 }

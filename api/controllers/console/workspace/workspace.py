@@ -238,7 +238,8 @@ class TenantApi(Resource):
 
         tenant = current_user.current_tenant
         if not tenant:
-            raise ValueError("No current tenant")
+            # LDAP 申请-审批模式: 用户登录后还没进任何 workspace
+            return {"tenant": None, "needs_workspace": True}, 200
 
         if tenant.status == TenantStatus.ARCHIVE:
             tenants = TenantService.get_join_tenants(current_user)

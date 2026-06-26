@@ -1173,6 +1173,45 @@ class WorkspaceConfig(BaseSettings):
     )
 
 
+class LdapConfig(BaseSettings):
+    """LDAP / Active Directory 接入配置。"""
+
+    # ---- 总开关 ----
+    LDAP_ENABLED: bool = Field(default=False, description="启用 LDAP 登录")
+
+    # ---- 连接 ----
+    LDAP_SERVER: str = Field(default="ldap://127.0.0.1:389")
+    LDAP_USE_STARTTLS: bool = Field(default=False)
+    LDAP_DOMAIN: str = Field(default="", description="如 eve.local; 用于从 UPN 拼 base_dn / 自动补全短账号")
+    LDAP_BASE_DN: str | None = Field(default=None, description="显式 base DN, 不填则从 LDAP_DOMAIN 推")
+    LDAP_BIND_DN: str | None = Field(default=None, description="可选: 服务账号 DN, 用于搜索用户属性")
+    LDAP_BIND_PASSWORD: str | None = Field(default=None)
+    LDAP_USER_RDN_ATTR: str = Field(default="userPrincipalName", description="登录用的 RDN 属性")
+    LDAP_USER_SEARCH_BASE: str | None = Field(default=None, description="可选: 限制搜索 base, 默认 = base_dn")
+
+    # ---- 行为 ----
+    LDAP_AUTO_CREATE_USER: bool = Field(default=True, description="首次登录自动建 Dify 账号")
+    LDAP_DEFAULT_ROLE: str = Field(default="normal", description="新建账号默认 tenant 角色, 选 normal/editor/admin")
+    LDAP_WORKSPACE_OU_INDEX: int = Field(default=-1, description="用 DN 上第几层 OU 命名 workspace, -1 = 最深(部门), 0 = 顶层(根容器), 1 = 公司")
+    LDAP_BYPASS_LOCAL_EMAILS: str = Field(default="", description="逗号分隔, 走原生 Dify 密码登录的白名单(超管/IT 用)")
+
+    # ---- 超级管理员: 强制加入所有 workspace ----
+    # 例: "136719@eve.local" 或 "CN=马宁,OU=数字经济部,..."  多个用逗号分隔
+    LDAP_SUPER_ADMIN_UPNS: str = Field(default="", description="这些 UPN 登录后自动成为所有 workspace 的 OWNER")
+    LDAP_SUPER_ADMIN_ROLE: str = Field(default="owner")
+    # 当目标 workspace 已有 OWNER 时, 超管无法以 OWNER 身份加入 (单例约束), 改用本角色降级.
+    LDAP_SUPER_ADMIN_FALLBACK_ROLE: str = Field(default="admin", description="workspace 已有 OWNER 时超管降级到的角色")
+
+    # ---- 属性映射 (AD 默认) ----
+    LDAP_ATTR_EMAIL: str = Field(default="mail")
+    LDAP_ATTR_NAME: str = Field(default="displayName")
+    LDAP_ATTR_SAMACCOUNT: str = Field(default="sAMAccountName")
+    LDAP_ATTR_MEMBER_OF: str = Field(default="memberOf")
+
+    # ---- 行为: 登录速率限制是否对 LDAP 路径生效 (默认 false, 避免误锁) ----
+    LDAP_RATE_LIMIT_ENABLED: bool = Field(default=False)
+
+
 class IndexingConfig(BaseSettings):
     """
     Configuration for indexing operations
@@ -1508,6 +1547,7 @@ class FeatureConfig(
     WorkflowConfig,
     WorkflowNodeExecutionConfig,
     WorkspaceConfig,
+    LdapConfig,
     CollaborationConfig,
     LoginConfig,
     AccountConfig,

@@ -58,6 +58,7 @@ from models.enums import CreatorUserRole
 from models.model import UploadFile
 from services.account_service import AccountService
 from services.billing_service import BillingService
+from services.workspace_join_service import WorkspaceJoinService
 from services.entities.auth_entities import (
     ChangeEmailNewEmailToken,
     ChangeEmailNewEmailVerifiedToken,
@@ -195,7 +196,11 @@ register_schema_models(
 
 
 def _serialize_account(account) -> dict[str, Any]:
-    return AccountResponse.model_validate(account, from_attributes=True).model_dump(mode="json")
+    return AccountResponse.model_validate(
+        account,
+        from_attributes=True,
+        context={"_is_platform_admin": WorkspaceJoinService.is_super_admin(account)},
+    ).model_dump(mode="json")
 
 
 class AccountIntegrateResponse(ResponseModel):

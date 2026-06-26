@@ -1,7 +1,7 @@
 services:
   # The postgres database.
   db_postgres:
-    image: postgres:15-alpine
+    image: harbor.evebattery.com/docker-pull-public/postgres:15-alpine
     profiles:
       - ""
       - postgresql
@@ -41,7 +41,7 @@ services:
       retries: 30
 
   db_mysql:
-    image: mysql:8.0
+    image: harbor.evebattery.com/docker-pull-public/mysql:8.0
     profiles:
       - mysql
     restart: always
@@ -81,7 +81,7 @@ services:
 
   # The redis cache.
   redis:
-    image: redis:6-alpine
+    image: harbor.evebattery.com/docker-pull-public/redis:6-alpine
     restart: always
     env_file:
       - ./middleware.env
@@ -103,7 +103,7 @@ services:
 
   # The DifySandbox
   sandbox:
-    image: langgenius/dify-sandbox:0.2.15
+    image: harbor.evebattery.com/docker-pull-public/dify-sandbox:0.2.15
     restart: always
     env_file:
       - ./middleware.env
@@ -129,7 +129,7 @@ services:
 
   # plugin daemon
   plugin_daemon:
-    image: langgenius/dify-plugin-daemon:0.6.1-local
+    image: harbor.evebattery.com/docker-pull-public/dify-plugin-daemon:0.6.1-local
     restart: always
     env_file:
       - ./middleware.env
@@ -195,7 +195,7 @@ services:
   # for more information, please refer to
   # https://docs.dify.ai/learn-more/faq/install-faq#18-why-is-ssrf-proxy-needed%3F
   ssrf_proxy:
-    image: ubuntu/squid:latest
+    image: harbor.evebattery.com/docker-pull-public/ubuntu-squid:latest
     restart: always
     volumes:
       - ./ssrf_proxy/squid.conf.template:/etc/squid/squid.conf.template
@@ -224,7 +224,7 @@ services:
 
   # The Weaviate vector store.
   weaviate:
-    image: semitechnologies/weaviate:1.27.0
+    image: harbor.evebattery.com/docker-pull-public/weaviate:1.27.0
     profiles:
       - ""
       - weaviate

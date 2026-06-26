@@ -200,7 +200,7 @@ x-shared-worker-beat-config: &shared-worker-beat-config
 services:
   # Init container to fix permissions
   init_permissions:
-    image: busybox:latest
+    image: harbor.evebattery.com/docker-pull-public/busybox:latest
     command:
       - sh
       - -c
@@ -220,7 +220,7 @@ services:
   # API service
   api:
     <<: *shared-api-worker-config
-    image: langgenius/dify-api:1.14.2
+    image: harbor.evebattery.com/amtg/dify/api:${DIFY_IMAGE_TAG:-dev}
     environment:
       MODE: api
       SENTRY_DSN: ${API_SENTRY_DSN:-}
@@ -264,7 +264,7 @@ services:
   # WebSocket service for workflow collaboration.
   api_websocket:
     <<: *shared-api-worker-config
-    image: langgenius/dify-api:1.14.2
+    image: harbor.evebattery.com/amtg/dify/api:${DIFY_IMAGE_TAG:-dev}
     profiles:
       - collaboration
     environment:
@@ -290,7 +290,7 @@ services:
   # The Celery worker for processing all queues (dataset, workflow, mail, etc.)
   worker:
     <<: *shared-worker-config
-    image: langgenius/dify-api:1.14.2
+    image: harbor.evebattery.com/amtg/dify/api:${DIFY_IMAGE_TAG:-dev}
     environment:
       MODE: worker
       SENTRY_DSN: ${API_SENTRY_DSN:-}
@@ -333,7 +333,7 @@ services:
   # Celery beat for scheduling periodic tasks.
   worker_beat:
     <<: *shared-worker-beat-config
-    image: langgenius/dify-api:1.14.2
+    image: harbor.evebattery.com/amtg/dify/api:${DIFY_IMAGE_TAG:-dev}
     environment:
       MODE: beat
     depends_on:
@@ -366,7 +366,7 @@ services:
 
   # Frontend web application.
   web:
-    image: langgenius/dify-web:1.14.2
+    image: harbor.evebattery.com/amtg/dify/web:${DIFY_IMAGE_TAG:-dev}
     restart: always
     env_file:
       - path: ./envs/core-services/web.env
@@ -404,7 +404,7 @@ services:
 
   # The PostgreSQL database.
   db_postgres:
-    image: postgres:15-alpine
+    image: harbor.evebattery.com/docker-pull-public/postgres:15-alpine
     profiles:
       - postgresql
     restart: always
@@ -441,7 +441,7 @@ services:
 
   # The mysql database.
   db_mysql:
-    image: mysql:8.0
+    image: harbor.evebattery.com/docker-pull-public/mysql:8.0
     profiles:
       - mysql
     restart: always
@@ -471,7 +471,7 @@ services:
 
   # The redis cache.
   redis:
-    image: redis:6-alpine
+    image: harbor.evebattery.com/docker-pull-public/redis:6-alpine
     restart: always
     environment:
       REDISCLI_AUTH: ${REDIS_PASSWORD:-difyai123456}
@@ -489,7 +489,7 @@ services:
 
   # The DifySandbox
   sandbox:
-    image: langgenius/dify-sandbox:0.2.15
+    image: harbor.evebattery.com/docker-pull-public/dify-sandbox:0.2.15
     restart: always
     env_file:
       - path: ./envs/core-services/sandbox.env
@@ -519,7 +519,7 @@ services:
 
   # plugin daemon
   plugin_daemon:
-    image: langgenius/dify-plugin-daemon:0.6.1-local
+    image: harbor.evebattery.com/docker-pull-public/dify-plugin-daemon:0.6.1-local
     restart: always
     env_file:
       - path: ./envs/core-services/shared.env
@@ -608,7 +608,7 @@ services:
   # for more information, please refer to
   # https://docs.dify.ai/learn-more/faq/install-faq#18-why-is-ssrf-proxy-needed%3F
   ssrf_proxy:
-    image: ubuntu/squid:latest
+    image: harbor.evebattery.com/docker-pull-public/ubuntu-squid:latest
     restart: always
     volumes:
       - ./ssrf_proxy/squid.conf.template:/etc/squid/squid.conf.template
@@ -653,7 +653,7 @@ services:
   # The nginx reverse proxy.
   # used for reverse proxying the API service and Web service.
   nginx:
-    image: nginx:latest
+    image: harbor.evebattery.com/docker-pull-public/nginx:latest
     restart: always
     volumes:
       - ./nginx/nginx.conf.template:/etc/nginx/nginx.conf.template
@@ -698,7 +698,7 @@ services:
 
   # The Weaviate vector store.
   weaviate:
-    image: semitechnologies/weaviate:1.27.0
+    image: harbor.evebattery.com/docker-pull-public/weaviate:1.27.0
     profiles:
       - weaviate
     restart: always
@@ -784,7 +784,7 @@ services:
   # Qdrant vector store.
   # (if used, you need to set VECTOR_STORE to qdrant in the api & worker service.)
   qdrant:
-    image: langgenius/qdrant:v1.8.3
+    image: harbor.evebattery.com/docker-pull-public/qdrant:v1.8.3
     profiles:
       - qdrant
     restart: always
@@ -976,7 +976,7 @@ services:
 
   minio:
     container_name: milvus-minio
-    image: minio/minio:RELEASE.2023-03-20T20-16-18Z
+    image: harbor.evebattery.com/docker-pull-public/minio:RELEASE.2023-03-20T20-16-18Z
     profiles:
       - milvus
     environment:

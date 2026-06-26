@@ -17,9 +17,11 @@ import { encryptPassword } from '@/utils/encryption'
 
 type MailAndPasswordAuthProps = {
   isEmailSetup: boolean
+  ldapEnabled?: boolean
+  ldapDomain?: string
 }
 
-export default function MailAndPasswordAuth({ isEmailSetup }: MailAndPasswordAuthProps) {
+export default function MailAndPasswordAuth({ isEmailSetup, ldapEnabled, ldapDomain }: MailAndPasswordAuthProps) {
   const { t } = useTranslation()
   const locale = useLocale()
   const router = useRouter()
@@ -49,7 +51,7 @@ export default function MailAndPasswordAuth({ isEmailSetup }: MailAndPasswordAut
       toast.error(t('error.emailEmpty', { ns: 'login' }))
       return
     }
-    if (!emailRegex.test(email)) {
+    if (!ldapEnabled && !emailRegex.test(email)) {
       toast.error(t('error.emailInValid', { ns: 'login' }))
       return
     }
@@ -111,9 +113,13 @@ export default function MailAndPasswordAuth({ isEmailSetup }: MailAndPasswordAut
             value={email}
             onChange={e => setEmail(e.target.value)}
             id="email"
-            type="email"
-            autoComplete="email"
-            placeholder={t('emailPlaceholder', { ns: 'login' }) || ''}
+            type={ldapEnabled ? 'text' : 'email'}
+            autoComplete={ldapEnabled ? 'username' : 'email'}
+            placeholder={
+              ldapEnabled
+                ? (ldapDomain ? `zhang.san@${ldapDomain.split('.')[0]}` : (t('emailPlaceholder', { ns: 'login' }) || ''))
+                : (t('emailPlaceholder', { ns: 'login' }) || '')
+            }
             tabIndex={1}
           />
         </div>
