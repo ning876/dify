@@ -15,7 +15,7 @@ ENV http_proxy=http://10.25.254.232:3128 \
 WORKDIR /app/api
 
 # Install uv
-ENV UV_VERSION=0.8.9
+ENV UV_VERSION=0.11.26
 
 # Configure pip to use Nexus pypi proxy
 RUN pip config set global.index-url http://10.5.66.31:8082/repository/pypi-aliyun-proxy/simple/ \
