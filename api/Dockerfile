@@ -37,6 +37,8 @@ RUN pip config set global.index-url ${NEXUS_URL}/repository/pypi-aliyun-proxy/si
 
 FROM base AS packages
 
+ARG NEXUS_URL
+
 # Switch apt sources to Nexus debian-bookworm proxy
 RUN cat > /etc/apt/sources.list.d/debian.sources <<'EOF'
 Types: deb
