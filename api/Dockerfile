@@ -14,13 +14,14 @@ ENV http_proxy=http://10.25.254.232:3128 \
 
 WORKDIR /app/api
 
-# Install uv
-ENV UV_VERSION=0.11.26
-
-# Configure pip to use Nexus pypi proxy
-RUN pip config set global.index-url http://10.5.66.31:8082/repository/pypi-aliyun-proxy/simple/ \
-    && pip config set global.trusted-host 10.5.66.31 \
-    && pip install --no-cache-dir uv==${UV_VERSION}
+# Install uv (从 GitHub release 拉预编译二进制; aliyun pypi mirror 不镜像 uv)
+ENV UV_VERSION=0.5.11
+RUN curl -fsSL --max-time 120 --retry 3 \
+        -o /tmp/uv.tar.gz \
+        https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/uv-x86_64-unknown-linux-musl.tar.gz \
+    && tar -xzf /tmp/uv.tar.gz -C /usr/local/bin --strip-components=1 \
+    && rm /tmp/uv.tar.gz \
+    && uv --version
 
 
 FROM base AS packages
