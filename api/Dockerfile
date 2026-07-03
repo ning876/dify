@@ -1,21 +1,53 @@
+# Dify API Dockerfile — 完整 build 路线 (走 SIT 上 Squid 代理 + Nexus 制品库)
+#
+# Build args (有默认值, 可在 CI 覆盖):
+#   http_proxy / https_proxy / no_proxy  → Squid 代理 (默认 10.25.254.232:3128)
+#   NEXUS_URL                            → Nexus 地址 (默认 http://10.5.66.31:8082)
+#
+# Nexus repo 用法:
+#   - debian apt:  ${NEXUS_URL}/repository/apt-proxy-debian-bookworm-orig
+#   - pip/uv:      ${NEXUS_URL}/repository/pypi-aliyun-proxy/simple/
+#
+# 用法:
+#   docker build -f api/Dockerfile -t harbor.evebattery.com/amtg/dify/api:dev-full .
+
+ARG http_proxy=http://10.25.254.232:3128
+ARG https_proxy=http://10.25.254.232:3128
+ARG no_proxy=localhost,127.0.0.1,10.5.66.31,harbor.evebattery.com,10.25.254.232
+ARG NEXUS_URL=http://10.5.66.31:8082
+
+ENV http_proxy=${http_proxy} \
+    https_proxy=${https_proxy} \
+    no_proxy=${no_proxy}
+
+
 # base image
-FROM python:3.12-slim-bookworm AS base
+FROM harbor.evebattery.com/docker-pull-public/python:3.12-slim-bookworm AS base
 
 WORKDIR /app/api
 
 # Install uv
 ENV UV_VERSION=0.8.9
 
-RUN pip install --no-cache-dir uv==${UV_VERSION}
+# Configure pip to use Nexus pypi proxy
+RUN pip config set global.index-url ${NEXUS_URL}/repository/pypi-aliyun-proxy/simple/ \
+    && pip config set global.trusted-host 10.5.66.31 \
+    && pip install --no-cache-dir uv==${UV_VERSION}
 
 
 FROM base AS packages
 
-# if you located in China, you can use aliyun mirror to speed up
-# RUN sed -i 's@deb.debian.org@mirrors.aliyun.com@g' /etc/apt/sources.list.d/debian.sources
+# Switch apt sources to Nexus debian-bookworm proxy
+RUN cat > /etc/apt/sources.list.d/debian.sources <<'EOF'
+Types: deb
+URIs: http://10.5.66.31:8082/repository/apt-proxy-debian-bookworm-orig
+Suites: bookworm bookworm-updates
+Components: main
+Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+EOF
 
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends \
+RUN apt-get update -o Acquire::Retries=5 -o Acquire::http::Timeout=120 \
+    && apt-get install -y --no-install-recommends --fix-missing \
           # basic environment
           git g++ \
           # for building gmpy2
@@ -26,8 +58,10 @@ COPY api/pyproject.toml api/uv.lock ./
 COPY api/providers ./providers
 COPY dify-agent/pyproject.toml dify-agent/README.md /app/dify-agent/
 COPY dify-agent/src /app/dify-agent/src
-# Trust the checked-in lock during image builds; local path sources are copied from the repository context.
+# Use Nexus pypi proxy for uv
+ENV UV_INDEX_URL=${NEXUS_URL}/repository/pypi-aliyun-proxy/simple/
 RUN uv sync --frozen --no-dev --no-editable
+
 
 # production stage
 FROM base AS production
@@ -61,6 +95,15 @@ RUN groupadd -r -g ${dify_uid} dify && \
     useradd -r -u ${dify_uid} -g ${dify_uid} -s /bin/bash dify && \
     chown -R dify:dify /app
 
+# Use Nexus debian-bookworm for apt-get update
+RUN cat > /etc/apt/sources.list.d/debian.sources <<'EOF'
+Types: deb
+URIs: http://10.5.66.31:8082/repository/apt-proxy-debian-bookworm-orig
+Suites: bookworm bookworm-updates
+Components: main
+Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+EOF
+
 RUN \
     apt-get update \
     && apt-get install -y --no-install-recommends \
@@ -68,6 +111,7 @@ RUN \
         curl \
         gnupg \
     && mkdir -p /etc/apt/keyrings \
+    # nodesource gpg key 走 Squid 代理 (curl 自动用 $http_proxy)
     && curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key -o /tmp/nodesource.gpg \
     && gpg --show-keys --with-colons /tmp/nodesource.gpg \
         | awk -F: '/^fpr:/ {print $10}' \

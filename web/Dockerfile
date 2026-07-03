@@ -1,12 +1,34 @@
+# Dify Web Dockerfile — 完整 build 路线 (走 SIT 上 Squid 代理 + Nexus 制品库)
+#
+# Build args (有默认值, 可在 CI 覆盖):
+#   http_proxy / https_proxy / no_proxy  → Squid 代理 (默认 10.25.254.232:3128)
+#   NEXUS_URL                            → Nexus 地址 (默认 http://10.5.66.31:8082)
+#
+# alpine 没有 Nexus apt-proxy, apk 走 Squid → 阿里云 mirror
+# npm/pnpm 走 Nexus npm-proxy
+#
+# 用法:
+#   docker build -f web/Dockerfile -t harbor.evebattery.com/amtg/dify/web:dev-full .
+
+ARG http_proxy=http://10.25.254.232:3128
+ARG https_proxy=http://10.25.254.232:3128
+ARG no_proxy=localhost,127.0.0.1,10.5.66.31,harbor.evebattery.com,10.25.254.232
+ARG NEXUS_URL=http://10.5.66.31:8082
+
+ENV http_proxy=${http_proxy} \
+    https_proxy=${https_proxy} \
+    no_proxy=${no_proxy}
+
+
 # base image
-FROM node:22.22.1-alpine AS base
+FROM harbor.evebattery.com/docker-pull-public/node:22.22.1-alpine AS base
 LABEL maintainer="takatost@gmail.com"
 
-# if you located in China, you can use aliyun mirror to speed up
-# RUN sed -i 's/dl-cdn.alpinelinux.org/mirrors.aliyun.com/g' /etc/apk/repositories
+# Switch alpine repositories to aliyun mirror (走 Squid 出去)
+RUN sed -i 's|https://dl-cdn.alpinelinux.org|https://mirrors.aliyun.com|g' /etc/apk/repositories
 
-# if you located in China, you can use taobao registry to speed up
-# RUN npm config set registry https://registry.npmmirror.com
+# Switch npm registry to Nexus npm-proxy
+RUN npm config set registry ${NEXUS_URL}/repository/npm-proxy/
 
 RUN apk add --no-cache tzdata
 RUN corepack enable
@@ -31,7 +53,9 @@ COPY packages /app/packages
 RUN corepack install
 
 # Install workspace dependencies for the Docker build environment.
+# pnpm 读 npm config registry, 自动走 Nexus
 RUN VITE_GIT_HOOKS=0 pnpm install --frozen-lockfile
+
 
 # build resources
 FROM base AS builder
