@@ -1,44 +1,28 @@
-# Dify Web Dockerfile — 完整 build 路线 (走 SIT 上 Squid 代理 + Nexus 制品库)
+# Dify Web Dockerfile — 完整 build 路线 (走 SIT 上 Squid + Nexus)
 #
-# Build args (有默认值, 可在 CI 覆盖):
-#   http_proxy / https_proxy / no_proxy  → Squid 代理 (默认 10.25.254.232:3128)
-#   NEXUS_URL                            → Nexus 地址 (默认 http://10.5.66.31:8082)
-#
-# alpine 没有 Nexus apt-proxy, apk 走 Squid → 阿里云 mirror
-# npm/pnpm 走 Nexus npm-proxy
-#
-# 用法:
-#   docker build -f web/Dockerfile -t harbor.evebattery.com/amtg/dify/web:dev-full .
+# 策略: hardcode URL, 不依赖 ARG, 兼容 legacy builder.
 
-ARG http_proxy=http://10.25.254.232:3128
-ARG https_proxy=http://10.25.254.232:3128
-ARG no_proxy=localhost,127.0.0.1,10.5.66.31,harbor.evebattery.com,10.25.254.232
-ARG NEXUS_URL=http://10.5.66.31:8082
-
-ENV http_proxy=${http_proxy} \
-    https_proxy=${https_proxy} \
-    no_proxy=${no_proxy}
-
-
-# base image
 FROM harbor.evebattery.com/docker-pull-public/node:22.22.1-alpine AS base
 LABEL maintainer="takatost@gmail.com"
+
+# Squid 代理 (SIT 上游 10.25.254.232:3128)
+ENV http_proxy=http://10.25.254.232:3128 \
+    https_proxy=http://10.25.254.232:3128 \
+    no_proxy=localhost,127.0.0.1,10.5.66.31,harbor.evebattery.com,10.25.254.232
 
 # Switch alpine repositories to aliyun mirror (走 Squid 出去)
 RUN sed -i 's|https://dl-cdn.alpinelinux.org|https://mirrors.aliyun.com|g' /etc/apk/repositories
 
 # Switch npm registry to Nexus npm-proxy
-RUN npm config set registry ${NEXUS_URL}/repository/npm-proxy/
+RUN npm config set registry http://10.5.66.31:8082/repository/npm-proxy/
 
 RUN apk add --no-cache tzdata
 RUN corepack enable
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
-ARG NEXT_PUBLIC_BASE_PATH=""
-ENV NEXT_PUBLIC_BASE_PATH="$NEXT_PUBLIC_BASE_PATH"
+ENV NEXT_PUBLIC_BASE_PATH=""
 
 
-# install packages
 FROM base AS packages
 
 WORKDIR /app
@@ -49,15 +33,10 @@ COPY e2e/package.json /app/e2e/
 COPY sdks/nodejs-client/package.json /app/sdks/nodejs-client/
 COPY packages /app/packages
 
-# Use packageManager from package.json
 RUN corepack install
-
-# Install workspace dependencies for the Docker build environment.
-# pnpm 读 npm config registry, 自动走 Nexus
 RUN VITE_GIT_HOOKS=0 pnpm install --frozen-lockfile
 
 
-# build resources
 FROM base AS builder
 WORKDIR /app
 COPY --from=packages /app/ .
@@ -69,7 +48,6 @@ ENV pnpm_config_verify_deps_before_run=false
 RUN pnpm build && pnpm build:vinext
 
 
-# production stage
 FROM base AS production
 
 ENV NODE_ENV=production
@@ -82,19 +60,16 @@ ENV MARKETPLACE_URL=https://marketplace.dify.ai
 ENV PORT=3000
 ENV EXPERIMENTAL_ENABLE_VINEXT=false
 ENV NEXT_TELEMETRY_DISABLED=1
-
-# set timezone
 ENV TZ=UTC
 RUN ln -s /usr/share/zoneinfo/${TZ} /etc/localtime \
     && echo ${TZ} > /etc/timezone
 
 # Create non-root user
-ARG dify_uid=1001
-RUN addgroup -S -g ${dify_uid} dify && \
-    adduser -S -u ${dify_uid} -G dify -s /bin/ash -h /home/dify dify && \
+RUN dify_uid=1001 && \
+    addgroup -S -g $dify_uid dify && \
+    adduser -S -u $dify_uid -G dify -s /bin/ash -h /home/dify dify && \
     mkdir /app && \
     chown -R dify:dify /app
-
 
 WORKDIR /app
 
@@ -105,8 +80,7 @@ COPY --from=builder --chown=dify:dify /app/web/dist/standalone ./targets/vinext
 
 COPY --chown=dify:dify --chmod=755 web/docker/entrypoint.sh ./entrypoint.sh
 
-ARG COMMIT_SHA
-ENV COMMIT_SHA=${COMMIT_SHA}
+ENV COMMIT_SHA=local-dev
 
 USER dify
 EXPOSE 3000
