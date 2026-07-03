@@ -40,7 +40,7 @@ FROM base AS packages
 # Switch apt sources to Nexus debian-bookworm proxy
 RUN cat > /etc/apt/sources.list.d/debian.sources <<'EOF'
 Types: deb
-URIs: http://10.5.66.31:8082/repository/apt-proxy-debian-bookworm-orig
+URIs: http://10.5.66.31:8082/repository/apt-proxy-debian-bookworm
 Suites: bookworm bookworm-updates
 Components: main
 Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
@@ -98,7 +98,7 @@ RUN groupadd -r -g ${dify_uid} dify && \
 # Use Nexus debian-bookworm for apt-get update
 RUN cat > /etc/apt/sources.list.d/debian.sources <<'EOF'
 Types: deb
-URIs: http://10.5.66.31:8082/repository/apt-proxy-debian-bookworm-orig
+URIs: http://10.5.66.31:8082/repository/apt-proxy-debian-bookworm
 Suites: bookworm bookworm-updates
 Components: main
 Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
