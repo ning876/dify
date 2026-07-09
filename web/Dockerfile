@@ -34,7 +34,14 @@ COPY sdks/nodejs-client/package.json /app/sdks/nodejs-client/
 COPY packages /app/packages
 
 RUN corepack install
-RUN VITE_GIT_HOOKS=0 pnpm install --frozen-lockfile
+# SIT: Nexus npm-proxy 偶尔 timeout (error 23), 提高 pnpm 网络超时 + 降低并发
+ENV PNPM_NETWORK_TIMEOUT=300000
+ENV PNPM_FETCH_TIMEOUT=300000
+# corepack 默认会下载更新的 node 来跑 pnpm, SIT Squid 拦 unofficial-builds.nodejs.org, 禁用
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+ENV COREPACK_DEFAULT_TO_LATEST=0
+# --ignore-scripts 跳过 postinstall 脚本 (sharp/esbuild/@next/swc 等尝试拉 node 二进制)
+RUN VITE_GIT_HOOKS=0 pnpm install --frozen-lockfile --child-concurrency=2 --network-concurrency=4 --fetch-timeout=300000 --fetch-retries=5 --fetch-retry-mintimeout=30000 --ignore-scripts
 
 
 FROM base AS builder
@@ -78,7 +85,11 @@ COPY --from=builder --chown=dify:dify /app/web/.next/standalone ./targets/next/
 COPY --from=builder --chown=dify:dify /app/web/.next/static ./targets/next/web/.next/static
 COPY --from=builder --chown=dify:dify /app/web/dist/standalone ./targets/vinext
 
-COPY --chown=dify:dify --chmod=755 web/docker/entrypoint.sh ./entrypoint.sh
+COPY --chown=dify:dify web/docker/entrypoint.sh ./entrypoint.sh
+# legacy builder 不支持 --chmod, 后续 RUN chmod
+USER root
+RUN chmod 755 ./entrypoint.sh
+USER dify
 
 ENV COMMIT_SHA=local-dev
 

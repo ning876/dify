@@ -14,39 +14,31 @@ ENV http_proxy=http://10.25.254.232:3128 \
 
 WORKDIR /app/api
 
-# Install uv (从 GitHub release 拉预编译二进制; aliyun pypi mirror 不镜像 uv)
-ENV UV_VERSION=0.5.11
-RUN curl -fsSL --max-time 120 --retry 3 \
-        -o /tmp/uv.tar.gz \
-        https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/uv-x86_64-unknown-linux-musl.tar.gz \
-    && tar -xzf /tmp/uv.tar.gz -C /usr/local/bin --strip-components=1 \
+# Install curl (slim 镜像不带) + ca-certificates + build tools, 走 Squid 出 debian 官方
+RUN apt-get update -o Acquire::http::Timeout=300 -o Acquire::Retries=3 \
+    && apt-get install -y --no-install-recommends \
+        curl ca-certificates \
+        git g++ \
+        libmpfr-dev libmpc-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install uv (预下载到 build context, Squid 出 GitHub release 太慢)
+# 预下载命令: curl -fL --proxy http://10.25.254.232:3128 -o uv-0.5.11-x86_64-unknown-linux-musl.tar.gz https://github.com/astral-sh/uv/releases/download/0.5.11/uv-x86_64-unknown-linux-musl.tar.gz
+COPY uv-0.5.11-x86_64-unknown-linux-musl.tar.gz /tmp/uv.tar.gz
+RUN tar -xzf /tmp/uv.tar.gz -C /usr/local/bin --strip-components=1 \
     && rm /tmp/uv.tar.gz \
     && uv --version
 
 
 FROM base AS packages
 
-# Switch apt sources to Nexus debian-bookworm proxy
-RUN cat > /etc/apt/sources.list.d/debian.sources <<'EOF'
-Types: deb
-URIs: http://10.5.66.31:8082/repository/apt-proxy-debian-bookworm
-Suites: bookworm bookworm-updates
-Components: main
-Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
-EOF
-
-RUN apt-get update -o Acquire::Retries=5 -o Acquire::http::Timeout=120 \
-    && apt-get install -y --no-install-recommends --fix-missing \
-          git g++ \
-          libmpfr-dev libmpc-dev
-
-# Install Python dependencies
+# Install Python dependencies (build tools 已在 base 阶段装好)
 COPY api/pyproject.toml api/uv.lock ./
 COPY api/providers ./providers
 COPY dify-agent/pyproject.toml dify-agent/README.md /app/dify-agent/
 COPY dify-agent/src /app/dify-agent/src
-# Use Nexus pypi proxy for uv
-ENV UV_INDEX_URL=http://10.5.66.31:8082/repository/pypi-aliyun-proxy/simple/
+# 走 pypi.org (Squid 出) — Nexus pypi-aliyun-proxy 缺 setuptools 等基础包
+ENV UV_INDEX_URL=https://pypi.org/simple/
 RUN uv sync --frozen --no-dev --no-editable
 
 
@@ -73,41 +65,33 @@ RUN dify_uid=1001 && \
     useradd -r -u $dify_uid -g $dify_uid -s /bin/bash dify && \
     chown -R dify:dify /app
 
-# Use Nexus debian-bookworm for apt-get update
-RUN cat > /etc/apt/sources.list.d/debian.sources <<'EOF'
-Types: deb
-URIs: http://10.5.66.31:8082/repository/apt-proxy-debian-bookworm
-Suites: bookworm bookworm-updates
-Components: main
-Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
-EOF
+# apt 沿用 base 阶段 (走 deb.debian.org 走 Squid, Nexus proxy 缺包)
 
 ENV NODE_MAJOR=22
-ENV NODE_PACKAGE_VERSION=22.21.0-1nodesource1
-ENV NODESOURCE_KEY_FPR=6F71F525282841EEDAF851B42F59B5F99B1BE0B4
+# nodejs 预下载到 build context, 因为 SIT Squid 把整个 deb.nodesource.com 域 block 了
+# 预下载: curl -fL -o node-v22.21.0-linux-x64.tar.xz https://nodejs.org/dist/v22.21.0/node-v22.21.0-linux-x64.tar.xz
+COPY node-v22.21.0-linux-x64.tar.xz /tmp/node.tar.xz
 
-RUN apt-get update \
+RUN apt-get update -o Acquire::http::Timeout=120 -o Acquire::Retries=5 \
+        -o Acquire::https::Timeout=120 -o Acquire::https::Retries=5 \
+        -o Acquire::ForceIPv4=true \
     && apt-get install -y --no-install-recommends \
+        -o Acquire::http::Timeout=120 -o Acquire::Retries=5 \
+        -o Acquire::https::Timeout=120 -o Acquire::https::Retries=5 \
         ca-certificates \
-        curl \
-        gnupg \
-    && mkdir -p /etc/apt/keyrings \
-    && curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key -o /tmp/nodesource.gpg \
-    && gpg --show-keys --with-colons /tmp/nodesource.gpg \
-        | awk -F: '/^fpr:/ {print $10}' \
-        | grep -Fx "${NODESOURCE_KEY_FPR}" \
-    && gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg /tmp/nodesource.gpg \
-    && rm -f /tmp/nodesource.gpg \
-    && echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_${NODE_MAJOR}.x nodistro main" \
-        > /etc/apt/sources.list.d/nodesource.list \
-    && apt-get update \
-    && apt-get install -y --no-install-recommends \
-        nodejs=${NODE_PACKAGE_VERSION} \
+        xz-utils \
         libgmp-dev libmpfr-dev libmpc-dev \
         expat libldap-2.5-0=2.5.13+dfsg-5 perl libsqlite3-0=3.40.1-2+deb12u2 zlib1g=1:1.2.13.dfsg-1 \
         fonts-noto-cjk \
         media-types \
         libmagic1 \
+    # 解压 nodejs 二进制到 /usr/local
+    && tar -xJf /tmp/node.tar.xz -C /usr/local \
+    && ln -sf /usr/local/node-v22.21.0-linux-x64/bin/node /usr/local/bin/node \
+    && ln -sf /usr/local/node-v22.21.0-linux-x64/bin/npm /usr/local/bin/npm \
+    && ln -sf /usr/local/node-v22.21.0-linux-x64/bin/npx /usr/local/bin/npx \
+    && rm -f /tmp/node.tar.xz \
+    && node --version && npm --version \
     && apt-get autoremove -y \
     && rm -rf /var/lib/apt/lists/*
 
@@ -128,7 +112,11 @@ RUN python -c "import tiktoken; tiktoken.encoding_for_model('gpt2')" \
 
 # Copy source code
 COPY --chown=dify:dify api /app/api/
-COPY --chown=dify:dify --chmod=755 api/docker/entrypoint.sh /entrypoint.sh
+COPY --chown=dify:dify api/docker/entrypoint.sh /entrypoint.sh
+# legacy builder 不支持 --chmod, 后续 RUN chmod
+USER root
+RUN chmod 755 /entrypoint.sh
+USER dify
 
 ENV COMMIT_SHA=local-dev
 ENV NLTK_DATA=/usr/local/share/nltk_data
