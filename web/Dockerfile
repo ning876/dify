@@ -17,7 +17,10 @@ RUN sed -i 's|https://dl-cdn.alpinelinux.org|https://mirrors.aliyun.com|g' /etc/
 RUN npm config set registry http://10.5.66.31:8082/repository/npm-proxy/
 
 RUN apk add --no-cache tzdata
-RUN corepack enable
+# EVE Battery: avoid corepack (it bypasses npm config registry and goes to
+# registry.npmjs.org directly, which is blocked by Squid). Install pnpm via
+# npm instead so it uses the Nexus proxy set above.
+RUN npm install -g pnpm@11.5.2 --no-audit --no-fund
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 ENV NEXT_PUBLIC_BASE_PATH=""
@@ -33,13 +36,10 @@ COPY e2e/package.json /app/e2e/
 COPY sdks/nodejs-client/package.json /app/sdks/nodejs-client/
 COPY packages /app/packages
 
-RUN corepack install
+# corepack 已经替换为 npm install -g pnpm (上面 base 阶段), 不再需要 corepack install
 # SIT: Nexus npm-proxy 偶尔 timeout (error 23), 提高 pnpm 网络超时 + 降低并发
 ENV PNPM_NETWORK_TIMEOUT=300000
 ENV PNPM_FETCH_TIMEOUT=300000
-# corepack 默认会下载更新的 node 来跑 pnpm, SIT Squid 拦 unofficial-builds.nodejs.org, 禁用
-ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
-ENV COREPACK_DEFAULT_TO_LATEST=0
 # --ignore-scripts 跳过 postinstall 脚本 (sharp/esbuild/@next/swc 等尝试拉 node 二进制)
 RUN VITE_GIT_HOOKS=0 pnpm install --frozen-lockfile --child-concurrency=2 --network-concurrency=4 --fetch-timeout=300000 --fetch-retries=5 --fetch-retry-mintimeout=30000 --ignore-scripts
 
