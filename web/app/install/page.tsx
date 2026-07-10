@@ -19,7 +19,7 @@ const Install = () => {
             {' '}
             {new Date().getFullYear()}
             {' '}
-            LangGenius, Inc. All rights reserved.
+            EVE Battery (Built on Dify). All rights reserved.
           </div>
         )}
       </div>

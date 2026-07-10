@@ -18,7 +18,8 @@ export default function useDocumentTitle(title: string) {
       favicon = systemFeatures.branding.favicon
     }
     else {
-      titleStr = `${prefix}Dify`
+      // EVE Battery default brand
+      titleStr = `${prefix}亿纬锂能AI平台 - EVE Battery`
       favicon = `${basePath}/favicon.ico`
     }
   }

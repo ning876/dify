@@ -6,7 +6,8 @@ import { changeLanguage } from '@/i18n-config/client'
 import { LanguagesSupported } from '@/i18n-config/language'
 
 export const i18n = {
-  defaultLocale: 'en-US',
+  // EVE Battery deployment: default to Simplified Chinese
+  defaultLocale: 'zh-Hans',
   locales: LanguagesSupported,
 } as const
 

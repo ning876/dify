@@ -26,18 +26,18 @@
   --color-gray-800: #1d2939;
   --color-gray-900: #101828;
 
-  /* primary */
-  --color-primary-25: #f5f8ff;
-  --color-primary-50: #eff4ff;
-  --color-primary-100: #d1e0ff;
-  --color-primary-200: #b2ccff;
-  --color-primary-300: #84adff;
-  --color-primary-400: #528bff;
-  --color-primary-500: #2970ff;
-  --color-primary-600: #155eef;
-  --color-primary-700: #004eeb;
-  --color-primary-800: #0040c1;
-  --color-primary-900: #00359e;
+  /* primary — EVE Battery Ant Design Blue scale (#1677FF) */
+  --color-primary-25: #f0f7ff;
+  --color-primary-50: #e6f4ff;
+  --color-primary-100: #bae0ff;
+  --color-primary-200: #91caff;
+  --color-primary-300: #69b1ff;
+  --color-primary-400: #4096ff;
+  --color-primary-500: #1677ff;
+  --color-primary-600: #0958d9;
+  --color-primary-700: #003eb3;
+  --color-primary-800: #002c8c;
+  --color-primary-900: #001d66;
 
   /* blue / green / yellow / purple — narrow overrides used by legacy markup */
   --color-blue-500: #e1effe;

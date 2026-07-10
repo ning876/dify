@@ -3,9 +3,9 @@ import { namespaces } from './resources'
 
 export function getInitOptions(): InitOptions {
   return {
-    // We do not have en for fallback
+    // EVE Battery: fall back to zh-Hans when key is missing
     load: 'currentOnly',
-    fallbackLng: 'en-US',
+    fallbackLng: 'zh-Hans',
     partialBundledLanguages: true,
     keySeparator: false,
     ns: namespaces,
