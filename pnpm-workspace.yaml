@@ -2,6 +2,9 @@ saveExact: true
 catalogMode: prefer
 dedupeDirectDeps: true
 engineStrict: true
+# EVE Battery / SIT: do not let pnpm 11 self-fetch a different node version
+# (Squid is too slow for the 55MB musl tarball, timeout 5x). Use system node.
+useNodeVersion: false
 minimumReleaseAge: 0
 optimisticRepeatInstall: true
 verifyDepsBeforeRun: install
